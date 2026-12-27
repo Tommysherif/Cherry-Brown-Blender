@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+*.zip
+*.blend*
+*.glb
+*.mp4
+*.webm
+*.mov
+*.png
+*.jpg
+*.gif
+*.html
+*.srt

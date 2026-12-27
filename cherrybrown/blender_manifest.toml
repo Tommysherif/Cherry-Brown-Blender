@@ -1,0 +1,14 @@
+schema_version = "1.0.0"
+id = "cherrybrown"
+version = "1.0.1"
+name = "Cherry Brown"
+tagline = "Convert the original red Hair 01 GLB to editable hair curves"
+maintainer = "Tommysherif"
+type = "add-on"
+blender_version_min = "5.3.0"
+license = ["SPDX:GPL-3.0-or-later"]
+tags = ["Import-Export", "Object"]
+[permissions]
+files = "Read the selected hair and optional paired character GLBs"
+[build]
+paths_exclude_pattern = ["__pycache__/", "/*.zip", ".*", "*.pyc"]
