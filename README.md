@@ -6,6 +6,23 @@
 
 用原始红发 GLB 在 Blender 中重建可编辑的樱桃棕长发。导入后可以梳开前后长发、调整湿度和侧风，并在时间轴上为四个滑块设置关键帧。
 
+## 效果对比 · Gallery
+
+![同一人物正面，左为原始红发网格，右为樱桃棕长发](conversion.png)
+
+**转换前后**　左边是与人物对齐后的原始红发网格，右边是插件完整模式生成的 **170,240 根可编辑发丝**。两边使用相同的机位和灯光。<br>
+**Before and after**　The original red hair mesh fitted to the character (left) and 170,240 editable strands in Full mode (right), with the same camera and lighting.
+
+![正面依次展示自然垂落、梳开和湿发成束的效果](preview.jpg)
+
+**正面**　从左到右为自然、梳开、湿发。可以对照胸前发束的间隙和发尾的变化。<br>
+**Front view**　Natural, brushed and wet, from left to right. Compare the gaps between the locks and the shape of the tips.
+
+![背面依次展示自然垂落、湿发成束和侧风吹动发尾](rear.jpg)
+
+**背面**　从左到右为自然、湿发、侧风。湿发会聚成细束，侧风让发尾向一侧飘起。<br>
+**Back view**　Natural, wet and windblown, from left to right. Wet strands gather into locks. Breeze sweeps the ends to one side.
+
 ## 安装与使用
 
 1. 下载上方的 **cherrybrown-1.0.1.zip**，保留压缩格式。打开 Blender 5.3，在「编辑 → 偏好设置 → 插件」右上菜单选择「从磁盘安装」，选中 ZIP 并启用 **Cherry Brown**。GitHub 的 Source code 归档用于阅读源码，安装时请使用上方的扩展包。
