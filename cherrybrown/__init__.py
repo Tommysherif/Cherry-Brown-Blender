@@ -3,13 +3,11 @@
 import hashlib
 import io
 import json
-import math
 from pathlib import Path
 
 import bpy
 import numpy as np
 from bpy_extras.io_utils import ImportHelper
-from mathutils import Matrix
 
 from . import format as fmt
 from . import look
@@ -33,7 +31,7 @@ def convert(source, stride, poses, wm):
         with np.load(io.BytesIO(blob), allow_pickle=False) as block:
             n, part = fmt.unpack(vertices, block, count, stride, base, poses)
         for key, values in part.items():
-            scale = 1 if key == 'cb_front' else fmt.POINTS
+            scale = 1 if key in fmt.CURVE_ATTRIBUTES else fmt.POINTS
             if len(values) != n * scale or not np.isfinite(values).all():
                 raise ValueError('Invalid attribute: ' + key)
             if key not in result:
@@ -49,11 +47,13 @@ def convert(source, stride, poses, wm):
     hair = None
     try:
         cv.add_curves([fmt.POINTS] * total)
-        kinds = {1: ('FLOAT', 'value'), 3: ('FLOAT_VECTOR', 'vector'), 4: ('FLOAT_COLOR', 'color')}
+        resolution = cv.attributes.get('resolution') or cv.attributes.new('resolution', 'INT', 'CURVE')
+        resolution.data.foreach_set('value', np.full(total, 2, dtype='i'))
+        kinds = {1: ('FLOAT', 'value'), 3: ('FLOAT_VECTOR', 'vector')}
         while result:
             key, values = result.popitem()
             typ, prop = kinds[1 if values.ndim == 1 else values.shape[1]]
-            domain = 'CURVE' if key == 'cb_front' else 'POINT'
+            domain = 'CURVE' if key in fmt.CURVE_ATTRIBUTES else 'POINT'
             attr = cv.attributes.get(key) or cv.attributes.new(key, typ, domain)
             attr.data.foreach_set(prop, values.ravel())
         hair = bpy.data.objects.new('Cherry Brown · Hair 01', cv)
@@ -70,20 +70,6 @@ def convert(source, stride, poses, wm):
         raise
 
 
-def add_body(scene, path):
-    status = bpy.ops.import_scene.gltf(filepath=str(path))
-    if 'FINISHED' not in status:
-        raise RuntimeError('GLB import failed')
-    meshes = [o for o in scene.objects if o.type == 'MESH']
-    if len(meshes) != 1:
-        raise RuntimeError('Expected one paired character mesh')
-    model = meshes[0]
-    model.name = 'Cherry Brown · Model'
-    align = Matrix.Translation((-.004, 0, 0)) @ Matrix.Rotation(math.radians(35.75), 4, 'Z')
-    model.matrix_world = align @ model.matrix_world
-    model.data.polygons.foreach_set('use_smooth', np.ones(len(model.data.polygons), dtype=bool))
-
-
 class CB_OT_import(bpy.types.Operator,ImportHelper):
     bl_idname='import_curve.cherry_brown'
     bl_label='生成樱桃棕长发 · Cherry Brown'
@@ -98,6 +84,11 @@ class CB_OT_import(bpy.types.Operator,ImportHelper):
         ('STUDIO','新摄影棚 / New studio','Create a separate scene with cameras and lights'),
         ('HERE','当前场景 / Hair only','Add only the hair in model coordinates at the origin')], default='STUDIO')
     paired:bpy.props.BoolProperty(name='配套人物 / Paired model',description='Use the matching bald GLB in the same folder when available',default=True)
+    detail_dir: bpy.props.StringProperty(
+        name='Aera 目录 / Detail folder', subtype='DIR_PATH', default='',
+        description='Optional MH_AnyHair_F_Aera directory with head and texture files. Leave blank for automatic lookup')
+    sakura: bpy.props.BoolProperty(
+        name='樱花背景 / Sakura', description='Composite the studio portrait over cherry blossoms', default=True)
     poses:bpy.props.BoolProperty(name='造型滑块 / Pose controls',description='Include keyframeable baked brush, wet and breeze poses',default=True)
 
     def draw(self, context):
@@ -108,6 +99,8 @@ class CB_OT_import(bpy.types.Operator,ImportHelper):
             layout.prop(self,'paired')
             if self.paired:
                 layout.label(text=fmt.BODY_NAME)
+                layout.prop(self,'detail_dir')
+            layout.prop(self,'sakura')
         layout.prop(self,'density')
         layout.prop(self,'poses')
 
@@ -120,6 +113,7 @@ class CB_OT_import(bpy.types.Operator,ImportHelper):
         studio=self.target=='STUDIO'
         include=studio and self.paired and model.is_file()
         prev=context.window.scene
+        detailed=False
         new=None
         hair=None
         wm=context.window_manager
@@ -133,13 +127,18 @@ class CB_OT_import(bpy.types.Operator,ImportHelper):
                 new=bpy.data.scenes.new('Cherry Brown · Studio')
                 context.window.scene=new
                 if include:
-                    add_body(new, model)
-                look.studio(new)
+                    from . import portrait
+                    detail = bpy.path.abspath(self.detail_dir) if self.detail_dir else ''
+                    detailed = portrait.add_body(new, model, detail)
+                    new['cb_detail'] = bool(detailed)
             wm.progress_update(15)
             scene=context.window.scene
             scene.collection.objects.link(hair)
             if studio:
-                look.detail(scene,hair)
+                from . import studio as lighting
+                if include:
+                    look.scalp(scene, hair)
+                lighting.setup(scene, hair, sakura=self.sakura)
             for ob in context.selected_objects:
                 ob.select_set(False)
             hair.select_set(True)
@@ -152,6 +151,8 @@ class CB_OT_import(bpy.types.Operator,ImportHelper):
                         space.region_3d.view_camera_zoom=0
             if studio and self.paired and not include:
                 self.report({'WARNING'},'已生成独立头发，未找到配套人物 / Hair only. Paired GLB not found')
+            elif include and not detailed:
+                self.report({'WARNING'},'缺少匹配的 Aera 素材，使用基础面部 / Portrait fallback. Check Aera folder')
             else:
                 self.report({'INFO'},f"Cherry Brown · {hair['cb_curves']:,} strands")
             return {'FINISHED'}
@@ -227,6 +228,11 @@ class CB_PT_brown(bpy.types.Panel):
             return
         layout.separator()
         layout.label(text=f"{ob['cb_curves']:,} 发丝 / strands",icon='CURVES_DATA')
+        if 'cb_detail' in context.scene:
+            if context.scene['cb_detail']:
+                layout.label(text='精细人物 / Full portrait',icon='CHECKMARK')
+            else:
+                layout.label(text='基础面部 / Aera files missing',icon='INFO')
         channels=pose_channels(ob)
         if not channels:
             return

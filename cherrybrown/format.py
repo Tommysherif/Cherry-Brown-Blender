@@ -50,27 +50,29 @@ def restore(seq, take, scale):
     return np.cumsum(y, axis=1, dtype='<i4').astype('f') / scale
 
 
+FIBRE_ATTRIBUTES = ('cb_pigment', 'cb_roughness', 'cb_tilt', 'cb_gloss')
+CURVE_ATTRIBUTES = {*FIBRE_ATTRIBUTES, 'cb_front'}
+
+
 def unpack(vertices, block, count, stride, base, poses):
+    """Decode one group in strand order. All three offsets are relative to rest."""
     take = slice((-base) % stride, None, stride)
     anchors = block['anchor']
     if anchors.shape != (count, 5) or anchors.max() >= len(vertices):
         raise ValueError('Invalid Hair 01 anchors')
     reference = scaffold(vertices, anchors[take])
     n = len(reference)
-    pos = reference + restore(block['shape'], take, 262144.)
-    radius = (block['width'][take].astype('f') / 255.) ** 2 * .00066
+    pos = reference + restore(block['shape'], take, 524288.)
+    radius = block['width'][take].astype('f') / 100000000.
     if stride > 1:
         radius *= stride ** .84
-    pigment = np.exp2(block['tone'][take].astype('f') / 64. - 2.)
-    depth = np.interp(np.arange(POINTS), [0, 4, 25, 35], [.53, .96, 1., .86]).astype('f')
-    rgba = np.ones((n, POINTS, 4), 'f')
-    rgba[:, :, :3] = (pigment[:, None, None] * depth[None, :, None]
-                       * np.array([.106, .034, .041], 'f'))
-    result = {'position': pos.reshape(-1, 3), 'radius': radius.ravel(),
-              'cb_tint': rgba.reshape(-1, 4)}
+    result = {'position': pos.reshape(-1, 3), 'radius': radius.ravel()}
+    for name, values in zip(FIBRE_ATTRIBUTES, block['fibre'][:, take], strict=True):
+        result[name] = values.copy()
     if poses:
         result['cb_front'] = block['front'][take].astype('f')
         for key in ('brush', 'wet', 'breeze'):
-            result['cb_' + key] = restore(block[key], take, 64000.).reshape(-1, 3)
-        result['cb_wet_radius'] = np.tile(np.linspace(1., .84, POINTS, dtype='f'), n)
+            result['cb_' + key] = restore(block[key], take, 262144.).reshape(-1, 3)
+        # Moisture falls off at the roots according to each individual curve.
+        result['cb_wicking'] = block['wicking'][take].astype('f').ravel() / 65535.
     return n, result

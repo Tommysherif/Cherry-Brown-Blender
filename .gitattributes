@@ -1,4 +1,6 @@
 * text=auto eol=lf
 *.npz binary
+*.jpg binary
+*.png binary
 cherrybrown/blocks/index.json -text
 cherrybrown/COPYING -text
